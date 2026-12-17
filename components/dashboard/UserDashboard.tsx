@@ -44,6 +44,7 @@ interface UserOrder {
   total_amount: number;
   payment_method: string;
   status: "Order Placed" | "Packed at Mandi" | "Out for Delivery" | "Delivered" | "Cancelled";
+  delivery_time?: string | null;
   created_at: string;
 }
 
@@ -294,14 +295,21 @@ export const UserDashboard: React.FC = () => {
                       </span>
                       <span className="text-[11px] sm:text-xs text-gray-500 font-medium flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5 shrink-0" />
-                        {new Date(order.created_at).toLocaleString("en-IN", {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
+                        <span>
+                          {new Date(order.created_at).toLocaleDateString("en-IN", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                          {order.delivery_time ? `, ${order.delivery_time}` : ""}
+                        </span>
                       </span>
+                      {order.delivery_time && (
+                        <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full">
+                          <Truck className="w-3.5 h-3.5 shrink-0" />
+                          <span>Delivery Time: {order.delivery_time}</span>
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between sm:justify-end border-t sm:border-t-0 border-gray-200/70 pt-2 sm:pt-0">
@@ -406,6 +414,17 @@ export const UserDashboard: React.FC = () => {
                           </span>
                         </p>
                       </div>
+                      {order.delivery_time && (
+                        <div>
+                          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                            Delivery Time
+                          </p>
+                          <p className="mt-0.5 flex items-center gap-1.5 font-bold text-xs text-emerald-700">
+                            <Clock className="w-3.5 h-3.5 text-brand-red shrink-0" />
+                            <span>{order.delivery_time}</span>
+                          </p>
+                        </div>
+                      )}
                       <div className="pt-1 flex items-center justify-between border-t border-gray-200/70">
                         <span className="text-gray-500 font-medium flex items-center gap-1">
                           {order.status === "Delivered" ? (

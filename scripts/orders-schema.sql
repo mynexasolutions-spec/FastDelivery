@@ -21,11 +21,15 @@ CREATE TABLE IF NOT EXISTS public.orders (
   total_amount NUMERIC NOT NULL,
   payment_method TEXT DEFAULT 'Cash on Delivery',
   status TEXT DEFAULT 'Order Placed',
+  delivery_time TEXT,
   rider_name TEXT DEFAULT 'Bilariyaganj Express Courier',
   rider_phone TEXT DEFAULT '+919876543210',
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+
+-- Ensure delivery_time column exists on existing orders tables
+ALTER TABLE public.orders ADD COLUMN IF NOT EXISTS delivery_time TEXT;
 
 -- 2. Fast Lookup Indexes
 CREATE INDEX IF NOT EXISTS idx_orders_user_id ON public.orders(user_id);

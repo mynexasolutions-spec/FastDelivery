@@ -18,7 +18,7 @@ export async function PATCH(
     }
 
     const body = await req.json();
-    const { status, rider_name, rider_phone } = body;
+    const { status, delivery_time, rider_name, rider_phone } = body;
 
     const validStatuses = [
       "Order Placed",
@@ -43,8 +43,19 @@ export async function PATCH(
     };
 
     if (status) updates.status = status;
+    if (delivery_time !== undefined) {
+      const cleanedTime = typeof delivery_time === "string" ? delivery_time.trim() : "";
+      updates.delivery_time = cleanedTime || null;
+    }
     if (rider_name !== undefined) updates.rider_name = rider_name;
     if (rider_phone !== undefined) updates.rider_phone = rider_phone;
+
+    if (Object.keys(updates).length === 1) {
+      return NextResponse.json(
+        { success: false, message: "No order fields provided to update." },
+        { status: 400 }
+      );
+    }
 
     // Update by id (UUID) or order_number
     let query = supabaseAdmin.from("orders").update(updates);
@@ -58,15 +69,36 @@ export async function PATCH(
 
     if (error) {
       console.error("Order status update error:", error);
+      if (
+        error.code === "PGRST204" ||
+        error.code === "42703" ||
+        error.message?.toLowerCase().includes("delivery_time")
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            message:
+              "Column 'delivery_time' is missing in Supabase 'orders' table. Please run scripts/orders-schema.sql in your Supabase SQL Editor.",
+          },
+          { status: 500 }
+        );
+      }
       return NextResponse.json(
         { success: false, message: error.message },
         { status: 500 }
       );
     }
 
+    const message =
+      delivery_time !== undefined && !status
+        ? updates.delivery_time
+          ? `Delivery time set to "${updates.delivery_time}"!`
+          : "Delivery time cleared."
+        : `Order status successfully updated to "${status}"!`;
+
     return NextResponse.json({
       success: true,
-      message: `Order status successfully updated to "${status}"!`,
+      message,
       order: data,
     });
   } catch (err: any) {

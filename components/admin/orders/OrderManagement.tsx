@@ -52,6 +52,7 @@ export interface AdminOrder {
   total_amount: number;
   payment_method: string;
   status: "Order Placed" | "Packed at Mandi" | "Out for Delivery" | "Delivered" | "Cancelled";
+  delivery_time?: string | null;
   rider_name?: string;
   rider_phone?: string;
   created_at: string;
@@ -93,12 +94,24 @@ const getOrderProductSummary = (items: OrderItem[]): string => {
   return `${first} (+${items.length - 1} more)`;
 };
 
+const format24hTo12h = (time24: string): string => {
+  if (!time24 || !time24.includes(":")) return time24;
+  const [hhStr, mmStr] = time24.split(":");
+  const hh = Number(hhStr);
+  if (isNaN(hh)) return time24;
+  const period = hh >= 12 ? "PM" : "AM";
+  const hour12 = hh % 12 === 0 ? 12 : hh % 12;
+  return `${hour12}:${mmStr} ${period}`;
+};
+
 export const OrderManagement: React.FC = () => {
   const [orders, setOrders] = useState<AdminOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>("ALL");
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [savingTimeOrderId, setSavingTimeOrderId] = useState<string | null>(null);
+  const [deliveryTimeDrafts, setDeliveryTimeDrafts] = useState<Record<string, string>>({});
   const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
   const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
@@ -126,6 +139,11 @@ export const OrderManagement: React.FC = () => {
         const data = await res.json();
         if (data.success && Array.isArray(data.orders)) {
           setOrders(data.orders);
+          const initialDrafts: Record<string, string> = {};
+          data.orders.forEach((o: AdminOrder) => {
+            initialDrafts[o.id] = o.delivery_time || "";
+          });
+          setDeliveryTimeDrafts(initialDrafts);
         }
       }
     } catch (err: any) {
@@ -167,6 +185,56 @@ export const OrderManagement: React.FC = () => {
       setActionErrorMsg("Network error updating order status.");
     } finally {
       setUpdatingOrderId(null);
+    }
+  };
+
+  // Save Delivery Time handler (per specific order only)
+  const handleSaveDeliveryTime = async (order: AdminOrder, overrideTime?: string) => {
+    const orderTarget = order.id || order.order_number;
+    const orderLabel = order.order_number || order.id;
+    const timeValue =
+      overrideTime !== undefined
+        ? overrideTime.trim()
+        : (deliveryTimeDrafts[order.id] ?? order.delivery_time ?? "").trim();
+
+    setSavingTimeOrderId(order.id);
+    setActionSuccessMsg(null);
+    setActionErrorMsg(null);
+
+    try {
+      const res = await fetch(`/api/admin/orders/${orderTarget}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ delivery_time: timeValue || null }),
+      });
+
+      const data = await res.json();
+      if (res.ok && data.success) {
+        const savedTime = data.order?.delivery_time ?? (timeValue || null);
+        setOrders((prev) =>
+          prev.map((o) =>
+            o.id === order.id || o.order_number === order.order_number
+              ? { ...o, delivery_time: savedTime }
+              : o
+          )
+        );
+        setDeliveryTimeDrafts((prev) => ({
+          ...prev,
+          [order.id]: savedTime || "",
+        }));
+        setActionSuccessMsg(
+          savedTime
+            ? `Delivery time for #${orderLabel} set to "${savedTime}"!`
+            : `Delivery time cleared for #${orderLabel}.`
+        );
+        setTimeout(() => setActionSuccessMsg(null), 3000);
+      } else {
+        setActionErrorMsg(data.message || "Failed to save delivery time.");
+      }
+    } catch {
+      setActionErrorMsg("Network error saving delivery time.");
+    } finally {
+      setSavingTimeOrderId(null);
     }
   };
 
@@ -415,8 +483,10 @@ export const OrderManagement: React.FC = () => {
         <div className="space-y-4">
           {currentOrders.map((order) => {
             const isUpdating = updatingOrderId === order.id;
+            const isSavingTime = savingTimeOrderId === order.id;
             const isDeleting = deletingOrderId === order.id;
             const isExpanded = !!expandedOrders[order.id];
+            const draftTime = deliveryTimeDrafts[order.id] ?? order.delivery_time ?? "";
 
             return (
               <div
@@ -474,6 +544,12 @@ export const OrderManagement: React.FC = () => {
                     <span className="text-xs font-black text-brand-red">
                       ₹{order.total_amount}
                     </span>
+                    {order.delivery_time && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                        <Clock className="w-3 h-3" />
+                        <span>Delivery: {order.delivery_time}</span>
+                      </span>
+                    )}
                   </div>
 
                   {/* Actions: Quick Status Select + Dropdown Accordion Toggle Button */}
@@ -611,6 +687,91 @@ export const OrderManagement: React.FC = () => {
                             <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-100">
                               {order.payment_method || "Cash on Delivery"}
                             </span>
+                          </div>
+
+                          {/* Per-Order Delivery Time Assignment (Visible only to this order's user) */}
+                          <div className="mt-3 p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-bold uppercase tracking-wider text-gray-700 flex items-center gap-1.5">
+                                <Clock className="w-3.5 h-3.5 text-brand-red" />
+                                <span>Set Delivery Time</span>
+                              </span>
+                              {order.delivery_time && (
+                                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                                  Saved: {order.delivery_time}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="text"
+                                value={draftTime}
+                                onChange={(e) =>
+                                  setDeliveryTimeDrafts((prev) => ({
+                                    ...prev,
+                                    [order.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="e.g. 4:00 PM or 4:00 - 4:30 PM"
+                                className="flex-1 min-w-[150px] bg-white border border-gray-300 text-gray-900 font-semibold text-xs px-3 py-2 rounded-xl focus:outline-hidden focus:border-brand-red"
+                              />
+                              <input
+                                type="time"
+                                aria-label="Pick delivery time"
+                                title="Pick time"
+                                onChange={(e) => {
+                                  if (!e.target.value) return;
+                                  const formatted = format24hTo12h(e.target.value);
+                                  setDeliveryTimeDrafts((prev) => ({
+                                    ...prev,
+                                    [order.id]: formatted,
+                                  }));
+                                }}
+                                className="bg-white border border-gray-300 text-gray-800 text-xs font-semibold px-2 py-1.5 rounded-xl focus:outline-hidden focus:border-brand-red cursor-pointer"
+                              />
+                              <button
+                                type="button"
+                                disabled={isSavingTime}
+                                onClick={() => handleSaveDeliveryTime(order)}
+                                className="px-3.5 py-2 rounded-xl bg-brand-red hover:bg-brand-red-hover text-white font-bold text-xs shadow-xs transition-all cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5"
+                              >
+                                {isSavingTime && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                                <span>Save Time</span>
+                              </button>
+                              {order.delivery_time && (
+                                <button
+                                  type="button"
+                                  disabled={isSavingTime}
+                                  onClick={() => handleSaveDeliveryTime(order, "")}
+                                  className="px-2.5 py-2 rounded-xl bg-white border border-gray-300 hover:bg-gray-100 text-gray-700 font-bold text-xs transition-all cursor-pointer disabled:opacity-50"
+                                >
+                                  Clear
+                                </button>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {["15-30 Mins", "4:00 PM", "5:00 PM", "6:00 PM", "7:00 PM"].map(
+                                (preset) => (
+                                  <button
+                                    key={preset}
+                                    type="button"
+                                    disabled={isSavingTime}
+                                    onClick={() => {
+                                      setDeliveryTimeDrafts((prev) => ({
+                                        ...prev,
+                                        [order.id]: preset,
+                                      }));
+                                      handleSaveDeliveryTime(order, preset);
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-white border border-gray-200 hover:border-brand-red hover:text-brand-red text-[11px] font-semibold text-gray-700 transition-colors cursor-pointer"
+                                  >
+                                    {preset}
+                                  </button>
+                                )
+                              )}
+                            </div>
                           </div>
                         </div>
                       </div>
