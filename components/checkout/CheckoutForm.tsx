@@ -18,9 +18,28 @@ import {
   Banknote,
   Loader2,
   Clock,
-  Sparkles,
   ChevronLeft
 } from "lucide-react";
+
+declare global {
+  interface Window {
+    Razorpay: any;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
+  if (window.Razorpay) return Promise.resolve(true);
+
+  return new Promise((resolve) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
 
 export const CheckoutForm: React.FC = () => {
   const cart = useCart();
@@ -42,7 +61,6 @@ export const CheckoutForm: React.FC = () => {
 
   // Payment Method: "cod" | "online"
   const [paymentMethod, setPaymentMethod] = useState<"cod" | "online">("cod");
-  const [onlineNotice, setOnlineNotice] = useState<string | null>(null);
 
   // Submission States
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -59,14 +77,59 @@ export const CheckoutForm: React.FC = () => {
 
   const handleOnlinePaymentClick = () => {
     setPaymentMethod("online");
-    setOnlineNotice(
-      "Coming Soon! Please select Cash on Delivery to place your order."
-    );
+    setErrorMessage(null);
   };
 
   const handleCodClick = () => {
     setPaymentMethod("cod");
-    setOnlineNotice(null);
+    setErrorMessage(null);
+  };
+
+  const submitOrder = async (paymentMethodLabel: string, normalizedPhone: string) => {
+    const orderPayload = {
+      customer_name: customerName.trim(),
+      customer_email: `${normalizedPhone}@fastdelivery.in`,
+      customer_phone: normalizedPhone,
+      delivery_address: deliveryAddress.trim(),
+      landmark: landmark.trim() || null,
+      pincode: pincode.trim() || "276121",
+      notes: deliveryNotes.trim() || null,
+      items: cart.cartItems,
+      payment_method: paymentMethodLabel,
+    };
+
+    const res = await fetch("/api/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(orderPayload),
+    });
+
+    const data = await res.json();
+    if (res.ok && data.success) {
+      const createdOrder = data.order || {
+        id: `FD-${Math.floor(10000 + Math.random() * 90000)}`,
+        date: "Today",
+        time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        status: "Order Placed",
+        payment_method: paymentMethodLabel,
+        items: cart.cartItems.map((i) => ({
+          id: i.product.id,
+          name: i.product.name,
+          weight: i.product.weight,
+          price: i.product.price,
+          quantity: i.quantity,
+          image: i.product.image,
+        })),
+        totalAmount,
+        deliveryAddress: deliveryAddress.trim(),
+      };
+
+      cart.orderSuccess();
+      await refreshUser();
+      setPlacedOrder(createdOrder);
+    } else {
+      setErrorMessage(data.message || "Failed to place order. Please try again.");
+    }
   };
 
   const handlePlaceOrder = async (e: React.FormEvent) => {
@@ -94,61 +157,113 @@ export const CheckoutForm: React.FC = () => {
       return;
     }
 
-    if (paymentMethod === "online") {
-      setErrorMessage("Online payment is currently under setup. Please select Cash on Delivery to place your order.");
-      return;
-    }
-
     setIsSubmitting(true);
     try {
-      const orderPayload = {
-        customer_name: customerName.trim(),
-        customer_email: `${normalizedPhone}@fastdelivery.in`,
-        customer_phone: normalizedPhone,
-        delivery_address: deliveryAddress.trim(),
-        landmark: landmark.trim() || null,
-        pincode: pincode.trim() || "276121",
-        notes: deliveryNotes.trim() || null,
-        items: cart.cartItems,
-        payment_method: "Cash on Delivery",
-      };
+      if (paymentMethod === "cod") {
+        await submitOrder("Cash on Delivery", normalizedPhone);
+        return;
+      }
 
-      const res = await fetch("/api/orders", {
+      const razorpayKeyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      if (!razorpayKeyId) {
+        setErrorMessage("Razorpay public key is missing. Please contact support.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      const scriptLoaded = await loadRazorpayScript();
+      if (!scriptLoaded || !window.Razorpay) {
+        setErrorMessage("Failed to load Razorpay checkout. Please check your internet connection.");
+        setIsSubmitting(false);
+        return;
+      }
+
+      const amountInPaise = Math.round(totalAmount * 100);
+      const createRes = await fetch("/api/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(orderPayload),
+        body: JSON.stringify({
+          amount: amountInPaise,
+          currency: "INR",
+          receipt: `fd_${Date.now()}`,
+        }),
       });
 
-      const data = await res.json();
-      if (res.ok && data.success) {
-        const createdOrder = data.order || {
-          id: `FD-${Math.floor(10000 + Math.random() * 90000)}`,
-          date: "Today",
-          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          status: "Order Placed",
-          items: cart.cartItems.map((i) => ({
-            id: i.product.id,
-            name: i.product.name,
-            weight: i.product.weight,
-            price: i.product.price,
-            quantity: i.quantity,
-            image: i.product.image,
-          })),
-          totalAmount,
-          deliveryAddress: deliveryAddress.trim(),
-        };
-
-        // Clear cart and sync mobile session
-        cart.orderSuccess();
-        await refreshUser();
-        setPlacedOrder(createdOrder);
-      } else {
-        setErrorMessage(data.message || "Failed to place order. Please try again.");
+      const createData = await createRes.json();
+      if (!createRes.ok || !createData.order_id) {
+        setErrorMessage(createData.message || "Could not initiate Razorpay order. Please try again.");
+        setIsSubmitting(false);
+        return;
       }
+
+      const options = {
+        key: razorpayKeyId,
+        amount: createData.amount,
+        currency: createData.currency,
+        name: "Fast Delivery Bilariyaganj",
+        description: `Order for ${cart.cartCount} item(s)`,
+        order_id: createData.order_id,
+        prefill: {
+          name: customerName.trim(),
+          email: `${normalizedPhone}@fastdelivery.in`,
+          contact: normalizedPhone,
+        },
+        theme: {
+          color: "#dc2626",
+        },
+        handler: async (response: {
+          razorpay_payment_id: string;
+          razorpay_order_id: string;
+          razorpay_signature: string;
+        }) => {
+          try {
+            setIsSubmitting(true);
+            const verifyRes = await fetch("/api/verify-payment", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            });
+
+            const verifyData = await verifyRes.json();
+            if (!verifyRes.ok || !verifyData.success) {
+              setErrorMessage(verifyData.message || "Payment verification failed. Your order was not placed.");
+              return;
+            }
+
+            await submitOrder("Online Payment (Razorpay)", normalizedPhone);
+          } catch {
+            setErrorMessage("Error verifying payment. Please contact support if amount was deducted.");
+          } finally {
+            setIsSubmitting(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setIsSubmitting(false);
+            setErrorMessage("Payment was cancelled. You can try again or choose Cash on Delivery.");
+          },
+        },
+      };
+
+      const rzp = new window.Razorpay(options);
+      rzp.on("payment.failed", (response: any) => {
+        setIsSubmitting(false);
+        setErrorMessage(
+          response?.error?.description || "Payment failed. Please try again or use another method."
+        );
+      });
+      rzp.open();
     } catch {
-      setErrorMessage("Network error: Could not submit order. Please try again.");
-    } finally {
+      setErrorMessage("Network error: Could not process checkout. Please try again.");
       setIsSubmitting(false);
+    } finally {
+      if (paymentMethod === "cod") {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -180,7 +295,12 @@ export const CheckoutForm: React.FC = () => {
             </div>
             <div className="flex justify-between font-semibold text-gray-700">
               <span>Payment Mode:</span>
-              <span className="text-gray-900">Cash on Delivery (Pay at Doorstep)</span>
+              <span className="text-gray-900">
+                {placedOrder.payment_method ||
+                  (paymentMethod === "online"
+                    ? "Online Payment (Razorpay)"
+                    : "Cash on Delivery (Pay at Doorstep)")}
+              </span>
             </div>
             <div className="flex justify-between font-semibold text-gray-700">
               <span>Total Payable:</span>
@@ -482,8 +602,8 @@ export const CheckoutForm: React.FC = () => {
                       <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
                         <CreditCard className="w-5 h-5 stroke-[2.5]" />
                       </div>
-                      <span className="text-[11px] font-bold text-amber-800 bg-yellow-100 px-2.5 py-0.5 rounded-full">
-                        Coming Soon
+                      <span className="text-[11px] font-bold text-blue-800 bg-blue-100 px-2.5 py-0.5 rounded-full">
+                        UPI / Cards
                       </span>
                     </div>
 
@@ -491,22 +611,18 @@ export const CheckoutForm: React.FC = () => {
                       <h4 className="text-sm font-bold text-gray-950">
                         Online Payment
                       </h4>
+                      <p className="text-xs text-gray-600 mt-1 leading-relaxed font-normal">
+                        Pay securely via UPI, Cards, or NetBanking with Razorpay.
+                      </p>
                     </div>
 
-                    <div className="text-xs font-semibold text-amber-700">
-                      <span>Coming Soon</span>
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700">
+                      <ShieldCheck className="w-4 h-4" />
+                      <span>Secured by Razorpay</span>
                     </div>
                   </button>
 
                 </div>
-
-                {/* Coming Soon Notice when user clicks Online Payment */}
-                {onlineNotice && (
-                  <div className="p-4 rounded-2xl bg-yellow-50 border border-yellow-200 text-xs sm:text-sm text-yellow-900 font-medium flex items-start gap-2.5 animate-fadeIn">
-                    <Sparkles className="w-4 h-4 text-yellow-700 shrink-0 mt-0.5" />
-                    <span>{onlineNotice}</span>
-                  </div>
-                )}
 
               </div>
 
@@ -579,7 +695,11 @@ export const CheckoutForm: React.FC = () => {
                   </>
                 ) : (
                   <>
-                    <span>Confirm & Place Order &bull; ₹{totalAmount}</span>
+                    <span>
+                      {paymentMethod === "online"
+                        ? `Pay Now • ₹${totalAmount}`
+                        : `Confirm & Place Order • ₹${totalAmount}`}
+                    </span>
                     <ArrowRight className="w-5 h-5" />
                   </>
                 )}
