@@ -60,7 +60,7 @@ export const CheckoutForm: React.FC = () => {
   }, [user?.phone, customerPhone]);
 
   // Payment Method: "cod" | "online"
-  const [paymentMethod, setPaymentMethod] = useState<"cod" | "online">("cod");
+  const [paymentMethod, setPaymentMethod] = useState<"cod" | "online">("online");
 
   // Submission States
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -554,71 +554,109 @@ export const CheckoutForm: React.FC = () => {
                 </div>
 
                 {/* 2 Buttons */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
 
-                  {/* BUTTON 1: CASH ON DELIVERY */}
-                  <button
-                    type="button"
-                    onClick={handleCodClick}
-                    className={`p-5 rounded-2xl border-2 text-left transition-all cursor-pointer relative flex flex-col justify-between space-y-3 ${paymentMethod === "cod"
-                      ? "border-emerald-600 bg-emerald-50/50 shadow-xs"
-                      : "border-gray-200 bg-white hover:border-gray-300"
-                      }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center">
-                        <Banknote className="w-5 h-5 stroke-[2.5]" />
-                      </div>
-                      <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">
-                        Recommended
-                      </span>
-                    </div>
-
-                    <div>
-                      <h4 className="text-sm font-bold text-gray-950">
-                        Cash on Delivery (COD)
-                      </h4>
-                      <p className="text-xs text-gray-600 mt-1 leading-relaxed font-normal">
-                        Pay with cash or UPI scan at your doorstep upon receiving fresh items.
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700">
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Instant 15–30 Min Dispatch</span>
-                    </div>
-                  </button>
-
-                  {/* BUTTON 2: ONLINE PAYMENT */}
+                  {/* BUTTON 1: ONLINE PAYMENT (RECOMMENDED) */}
                   <button
                     type="button"
                     onClick={handleOnlinePaymentClick}
-                    className={`p-5 rounded-2xl border-2 text-left transition-all cursor-pointer relative flex flex-col justify-between space-y-3 ${paymentMethod === "online"
-                      ? "border-[#fdd602] bg-yellow-50/50 shadow-xs"
-                      : "border-gray-200 bg-white hover:border-gray-300"
+                    className={`group p-5 rounded-2xl border-2 text-left transition-all cursor-pointer relative flex flex-col gap-3.5 ${paymentMethod === "online"
+                      ? "border-brand-red bg-gradient-to-br from-red-50/60 via-white to-yellow-50/50 ring-2 ring-red-100 shadow-sm"
+                      : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/60"
                       }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
-                        <CreditCard className="w-5 h-5 stroke-[2.5]" />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${paymentMethod === "online"
+                          ? "bg-brand-red text-white shadow-xs"
+                          : "bg-red-50 text-brand-red"
+                          }`}>
+                          <CreditCard className="w-5 h-5 stroke-[2.2]" />
+                        </div>
+                        <span className="text-[11px] font-extrabold text-gray-950 bg-[#fdd602] px-2.5 py-0.5 rounded-full shadow-2xs">
+                          Recommended
+                        </span>
                       </div>
-                      <span className="text-[11px] font-bold text-blue-800 bg-blue-100 px-2.5 py-0.5 rounded-full">
-                        UPI / Cards
-                      </span>
+
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${paymentMethod === "online"
+                        ? "border-brand-red bg-brand-red"
+                        : "border-gray-300 bg-white"
+                        }`}>
+                        {paymentMethod === "online" && (
+                          <div className="w-2 h-2 rounded-full bg-white" />
+                        )}
+                      </div>
                     </div>
 
-                    <div>
-                      <h4 className="text-sm font-bold text-gray-950">
+                    <div className="space-y-1.5">
+                      <h4 className="text-sm font-extrabold text-gray-950">
                         Online Payment
                       </h4>
-                      <p className="text-xs text-gray-600 mt-1 leading-relaxed font-normal">
-                        Pay securely via UPI, Cards, or NetBanking with Razorpay.
+                      <p className="text-xs text-gray-600 leading-relaxed font-normal">
+                        Instant checkout via UPI, GPay, PhonePe, Cards &amp; NetBanking.
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        {["UPI", "Cards", "NetBanking"].map((label) => (
+                          <span
+                            key={label}
+                            className="text-[10px] font-bold text-gray-700 bg-gray-100/90 border border-gray-200/80 px-2 py-0.5 rounded-md"
+                          >
+                            {label}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="mt-auto flex items-center gap-1.5 text-xs font-bold text-emerald-700 pt-2.5 border-t border-gray-100">
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                      <span>100% Secured by Razorpay</span>
+                    </div>
+                  </button>
+
+                  {/* BUTTON 2: CASH ON DELIVERY */}
+                  <button
+                    type="button"
+                    onClick={handleCodClick}
+                    className={`group p-5 rounded-2xl border-2 text-left transition-all cursor-pointer relative flex flex-col gap-3.5 ${paymentMethod === "cod"
+                      ? "border-brand-red bg-gradient-to-br from-red-50/60 via-white to-yellow-50/50 ring-2 ring-red-100 shadow-sm"
+                      : "border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50/60"
+                      }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors ${paymentMethod === "cod"
+                          ? "bg-brand-red text-white shadow-xs"
+                          : "bg-emerald-50 text-emerald-700"
+                          }`}>
+                          <Banknote className="w-5 h-5 stroke-[2.2]" />
+                        </div>
+                        <span className="text-[11px] font-semibold text-gray-700 bg-gray-100 border border-gray-200 px-2.5 py-0.5 rounded-full">
+                          Pay at Doorstep
+                        </span>
+                      </div>
+
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${paymentMethod === "cod"
+                        ? "border-brand-red bg-brand-red"
+                        : "border-gray-300 bg-white"
+                        }`}>
+                        {paymentMethod === "cod" && (
+                          <div className="w-2 h-2 rounded-full bg-white" />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <h4 className="text-sm font-extrabold text-gray-950">
+                        Cash on Delivery (COD)
+                      </h4>
+                      <p className="text-xs text-gray-600 leading-relaxed font-normal">
+                        Pay with cash or UPI QR scan at your doorstep upon delivery.
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-blue-700">
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>Secured by Razorpay</span>
+                    <div className="mt-auto flex items-center gap-1.5 text-xs font-bold text-emerald-700 pt-2.5 border-t border-gray-100">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Instant 15–30 Min Dispatch</span>
                     </div>
                   </button>
 
