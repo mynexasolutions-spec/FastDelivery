@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Image from "next/image";
+import { supabase } from "@/lib/supabase";
+import { formatOrderDateTime } from "@/lib/date";
 import {
   ShoppingBag,
   Truck,
@@ -129,33 +131,95 @@ export const OrderManagement: React.FC = () => {
   // Dynamic Pagination State (4 orders per page)
   const [currentPage, setCurrentPage] = useState<number>(1);
   const ORDERS_PER_PAGE = 4;
+  const knownOrderIdsRef = useRef<Set<string>>(new Set());
+  const hasLoadedOnceRef = useRef(false);
 
-  // Fetch orders from API
-  const fetchOrders = async () => {
+  // Fetch orders from API (silent mode avoids spinner flicker & preserves active drafts)
+  const fetchOrders = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await fetch("/api/admin/orders", { cache: "no-store" });
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.orders)) {
-          setOrders(data.orders);
-          const initialDrafts: Record<string, string> = {};
-          data.orders.forEach((o: AdminOrder) => {
-            initialDrafts[o.id] = o.delivery_time || "";
+          const incomingOrders: AdminOrder[] = data.orders;
+          const incomingIds = new Set(incomingOrders.map((o) => o.id));
+
+          if (hasLoadedOnceRef.current && silent) {
+            const newOrdersCount = incomingOrders.filter(
+              (o) => !knownOrderIdsRef.current.has(o.id)
+            ).length;
+            if (newOrdersCount > 0) {
+              setActionSuccessMsg(
+                newOrdersCount === 1
+                  ? "New customer order received!"
+                  : `${newOrdersCount} new customer orders received!`
+              );
+              setTimeout(() => setActionSuccessMsg(null), 4000);
+            }
+          }
+
+          knownOrderIdsRef.current = incomingIds;
+          hasLoadedOnceRef.current = true;
+          setOrders(incomingOrders);
+
+          setDeliveryTimeDrafts((prev) => {
+            const next = { ...prev };
+            incomingOrders.forEach((o: AdminOrder) => {
+              // Preserve whatever admin is currently typing; only populate unseen orders
+              if (next[o.id] === undefined) {
+                next[o.id] = o.delivery_time || "";
+              }
+            });
+            return next;
           });
-          setDeliveryTimeDrafts(initialDrafts);
         }
       }
     } catch (err: any) {
-      console.error("Failed to load admin orders:", err);
+      if (!silent) console.error("Failed to load admin orders:", err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchOrders();
-  }, []);
+    fetchOrders(false);
+
+    // 1. Live Supabase Realtime subscription for immediate new/updated orders
+    const channel = supabase
+      .channel("admin-orders-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "orders" },
+        () => {
+          fetchOrders(true);
+        }
+      )
+      .subscribe();
+
+    // 2. Reliable silent background polling (every 4s while tab is visible)
+    const pollInterval = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        fetchOrders(true);
+      }
+    }, 4000);
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        fetchOrders(true);
+      }
+    };
+
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+
+    return () => {
+      clearInterval(pollInterval);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      supabase.removeChannel(channel);
+    };
+  }, [fetchOrders]);
 
   // Update Status handler
   const handleStatusChange = async (orderId: string, newStatus: AdminOrder["status"]) => {
@@ -350,10 +414,14 @@ export const OrderManagement: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>Live Auto-Sync</span>
+          </span>
           <button
             type="button"
-            onClick={fetchOrders}
+            onClick={() => fetchOrders(false)}
             className="inline-flex items-center gap-2 bg-gray-100 hover:bg-gray-200 text-gray-800 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all cursor-pointer"
             title="Refresh Orders"
           >
@@ -526,14 +594,9 @@ export const OrderManagement: React.FC = () => {
                     >
                       {order.status}
                     </span>
-                    <span className="text-xs font-semibold text-gray-500">
-                      {new Date(order.created_at).toLocaleString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-gray-700 bg-white border border-gray-200 px-2.5 py-0.5 rounded-full">
+                      <Clock className="w-3.5 h-3.5 text-brand-red shrink-0" />
+                      <span>Ordered: {formatOrderDateTime(order.created_at)}</span>
                     </span>
                     <span className="hidden md:inline-block text-xs font-semibold text-gray-300">
                       &bull;
@@ -683,6 +746,13 @@ export const OrderManagement: React.FC = () => {
                           )}
 
                           <div className="pt-2">
+                            <span className="text-[11px] font-bold text-gray-500">Order Placed At: </span>
+                            <span className="text-xs font-bold text-gray-900">
+                              {formatOrderDateTime(order.created_at)}
+                            </span>
+                          </div>
+
+                          <div className="pt-1">
                             <span className="text-[11px] font-bold text-gray-500">Payment Mode: </span>
                             <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-md border border-emerald-100">
                               {order.payment_method || "Cash on Delivery"}

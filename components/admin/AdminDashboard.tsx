@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { supabase } from "@/lib/supabase";
 import { Menu, X, ShieldCheck, Database, Key } from "lucide-react";
 import { AdminSidebar, AdminTab } from "./AdminSidebar";
 import { DashboardOverview } from "./DashboardOverview";
@@ -24,8 +25,23 @@ export const AdminDashboard: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
 
-  // Fetch admin session from API
+  const fetchPendingOrdersCount = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/overview", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.success && typeof data?.stats?.pendingOrders === "number") {
+          setPendingOrdersCount(data.stats.pendingOrders);
+        }
+      }
+    } catch {
+      // Ignore silent badge sync error
+    }
+  }, []);
+
+  // Fetch admin session & live pending orders count
   useEffect(() => {
     async function loadAdmin() {
       try {
@@ -41,7 +57,30 @@ export const AdminDashboard: React.FC = () => {
       }
     }
     loadAdmin();
-  }, []);
+    fetchPendingOrdersCount();
+
+    const channel = supabase
+      .channel("admin-sidebar-orders-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "orders" },
+        () => {
+          fetchPendingOrdersCount();
+        }
+      )
+      .subscribe();
+
+    const interval = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        fetchPendingOrdersCount();
+      }
+    }, 5000);
+
+    return () => {
+      clearInterval(interval);
+      supabase.removeChannel(channel);
+    };
+  }, [fetchPendingOrdersCount]);
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -84,6 +123,7 @@ export const AdminDashboard: React.FC = () => {
           adminEmail={admin?.email}
           onLogout={handleLogout}
           isLoggingOut={isLoggingOut}
+          pendingOrdersCount={pendingOrdersCount}
         />
       </div>
 
@@ -101,6 +141,7 @@ export const AdminDashboard: React.FC = () => {
               adminEmail={admin?.email}
               onLogout={handleLogout}
               isLoggingOut={isLoggingOut}
+              pendingOrdersCount={pendingOrdersCount}
             />
           </div>
         </div>

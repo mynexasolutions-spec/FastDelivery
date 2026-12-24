@@ -130,8 +130,8 @@ export const ProductManagement: React.FC = () => {
   const filteredProducts = products.filter((p) => {
     const matchesSearch =
       p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.category_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      p.weight.toLowerCase().includes(searchTerm.toLowerCase());
+      (p.category_name || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (p.weight || "").toLowerCase().includes(searchTerm.toLowerCase());
 
     const normSelected = selectedCategory.toLowerCase().replace(/[^a-z0-9]/g, "");
     const normProdCat = (p.category_name || "").toLowerCase().replace(/[^a-z0-9]/g, "");

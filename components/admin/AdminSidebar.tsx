@@ -13,6 +13,7 @@ interface AdminSidebarProps {
   adminEmail?: string;
   onLogout: () => void;
   isLoggingOut?: boolean;
+  pendingOrdersCount?: number;
 }
 
 export const AdminSidebar: React.FC<AdminSidebarProps> = ({
@@ -21,6 +22,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   adminEmail = "admin@fastdelivery.com",
   onLogout,
   isLoggingOut = false,
+  pendingOrdersCount = 0,
 }) => {
   return (
     <aside className="w-full md:w-64 h-full bg-white border-r border-gray-200/90 flex flex-col justify-between shrink-0 overflow-y-auto">
@@ -62,14 +64,27 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <button
             type="button"
             onClick={() => onTabChange("orders")}
-            className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+            className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
               activeTab === "orders"
                 ? "bg-brand-red text-white shadow-xs"
                 : "text-gray-700 hover:bg-gray-50 hover:text-gray-900"
             }`}
           >
-            <ShoppingBag className={`w-4 h-4 ${activeTab === "orders" ? "text-white" : "text-gray-500"}`} />
-            <span>Orders & Dispatch</span>
+            <span className="flex items-center gap-3">
+              <ShoppingBag className={`w-4 h-4 ${activeTab === "orders" ? "text-white" : "text-gray-500"}`} />
+              <span>Orders & Dispatch</span>
+            </span>
+            {pendingOrdersCount > 0 && (
+              <span
+                className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                  activeTab === "orders"
+                    ? "bg-white text-brand-red"
+                    : "bg-red-100 text-brand-red"
+                }`}
+              >
+                {pendingOrdersCount}
+              </span>
+            )}
           </button>
 
           {/* 3. Categories Tab */}

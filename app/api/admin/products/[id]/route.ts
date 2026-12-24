@@ -56,7 +56,8 @@ export async function PUT(
       .update({
         name: name.trim(),
         category_id: resolvedCategoryId,
-        category_name: category_name ? category_name.trim() : undefined,
+        category_name:
+          category_name !== undefined ? String(category_name || "").trim() : "",
         weight: weight ? weight.trim() : "1 Unit",
         price: Number(price),
         original_price: original_price ? Number(original_price) : null,

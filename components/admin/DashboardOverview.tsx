@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import { supabase } from "@/lib/supabase";
+import { formatOrderDateTime } from "@/lib/date";
 import { 
   TrendingUp, 
   ShoppingBag, 
@@ -53,29 +55,65 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Fetch real analytics and recent orders from the database
-  const fetchOverviewData = async () => {
+  const fetchOverviewData = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
-      setErrorMsg(null);
+      if (!silent) setLoading(true);
+      if (!silent) setErrorMsg(null);
       const res = await fetch("/api/admin/overview", { cache: "no-store" });
       const data = await res.json();
 
       if (res.ok && data.success) {
         setStats(data.stats);
         setRecentOrders(data.recentOrders || []);
-      } else {
+      } else if (!silent) {
         setErrorMsg(data.message || "Failed to load real store metrics.");
       }
     } catch {
-      setErrorMsg("Network error loading dashboard metrics from database.");
+      if (!silent) {
+        setErrorMsg("Network error loading dashboard metrics from database.");
+      }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchOverviewData();
-  }, []);
+    fetchOverviewData(false);
+
+    // Live Supabase Realtime listener + silent 4s auto-sync
+    const channel = supabase
+      .channel("admin-overview-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "orders" },
+        () => {
+          fetchOverviewData(true);
+        }
+      )
+      .subscribe();
+
+    const pollInterval = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        fetchOverviewData(true);
+      }
+    }, 4000);
+
+    const handleFocusOrVisibility = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        fetchOverviewData(true);
+      }
+    };
+
+    window.addEventListener("focus", handleFocusOrVisibility);
+    document.addEventListener("visibilitychange", handleFocusOrVisibility);
+
+    return () => {
+      clearInterval(pollInterval);
+      window.removeEventListener("focus", handleFocusOrVisibility);
+      document.removeEventListener("visibilitychange", handleFocusOrVisibility);
+      supabase.removeChannel(channel);
+    };
+  }, [fetchOverviewData]);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -116,7 +154,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={fetchOverviewData}
+            onClick={() => fetchOverviewData(false)}
             className="inline-flex items-center gap-1.5 bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs sm:text-sm font-semibold px-3 py-2.5 rounded-xl transition-all cursor-pointer"
             title="Refresh Real Data"
           >
@@ -343,13 +381,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({ onNavigate
                         {order.status}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-right text-gray-400 text-xs whitespace-nowrap">
-                      {new Date(order.created_at).toLocaleString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
+                    <td className="px-5 py-3.5 text-right text-gray-600 font-medium text-xs whitespace-nowrap">
+                      {formatOrderDateTime(order.created_at, { includeYear: false })}
                     </td>
                   </tr>
                 ))}

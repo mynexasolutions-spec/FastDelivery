@@ -82,7 +82,6 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       );
     } else {
       setName("");
-      // Blank category state for new products (user must explicitly select)
       setCategoryId("");
       setCategoryName("");
       setWeight("");
@@ -127,11 +126,6 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
     if (!name.trim()) {
       setError("Please enter a product name.");
-      return;
-    }
-
-    if (!categoryId || !categoryName.trim()) {
-      setError("Please select a category.");
       return;
     }
 
@@ -217,18 +211,17 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               />
             </div>
 
-            {/* Category Select (Fetched from DB) */}
+            {/* Category Select (Optional, fetched from DB) */}
             <div className="space-y-1.5 text-left">
               <label className="block text-xs font-semibold text-gray-700">
-                Category <span className="text-brand-red">*</span>
+                Category <span className="text-gray-400 font-normal">(Optional)</span>
               </label>
               <select
                 value={categoryId}
                 onChange={(e) => handleCategorySelect(e.target.value)}
-                required
                 className="w-full bg-gray-50 text-gray-900 text-sm rounded-xl px-3.5 py-2.5 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#fdd602] focus:bg-white transition-all cursor-pointer"
               >
-                <option value="">-- Select Category --</option>
+                <option value="">-- No Category (Optional) --</option>
                 {categories.map((c) => (
                   <option key={c.id || c.slug} value={c.id || c.slug || ""}>
                     {c.name}

@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS public.products (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
   category_id UUID REFERENCES public.categories(id) ON DELETE SET NULL,
-  category_name TEXT NOT NULL,
+  category_name TEXT DEFAULT '',
   weight TEXT NOT NULL,
   price NUMERIC NOT NULL,
   original_price NUMERIC,
@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS public.products (
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+
+ALTER TABLE public.products ALTER COLUMN category_name DROP NOT NULL;
 
 -- 3. Grant Permissions & Disable RLS for Full API Access
 GRANT ALL ON TABLE public.categories TO service_role, anon, authenticated;

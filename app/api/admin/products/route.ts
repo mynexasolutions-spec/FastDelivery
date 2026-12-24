@@ -73,13 +73,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!category_name || !category_name.trim()) {
-      return NextResponse.json(
-        { success: false, message: "Category is required." },
-        { status: 400 }
-      );
-    }
-
     if (!price || isNaN(Number(price))) {
       return NextResponse.json(
         { success: false, message: "Valid product price is required." },
@@ -94,20 +87,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const cleanCategoryName = typeof category_name === "string" ? category_name.trim() : "";
+
     // Safely resolve category_id (must be a valid UUID or null for PostgreSQL)
     const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     let resolvedCategoryId: string | null = null;
 
     if (category_id && UUID_REGEX.test(String(category_id))) {
       resolvedCategoryId = String(category_id);
-    } else {
+    } else if (category_id || cleanCategoryName) {
       // Look up real category ID by slug or name in categories table
       try {
-        const searchKey = category_id || category_name;
+        const searchKey = String(category_id || cleanCategoryName);
         const { data: matchedCat } = await supabaseAdmin
           .from("categories")
           .select("id")
-          .or(`slug.eq.${searchKey},name.ilike.%${category_name}%`)
+          .or(`slug.eq.${searchKey},name.ilike.%${cleanCategoryName || searchKey}%`)
           .limit(1)
           .maybeSingle();
 
@@ -125,7 +120,7 @@ export async function POST(req: NextRequest) {
         {
           name: name.trim(),
           category_id: resolvedCategoryId,
-          category_name: category_name.trim(),
+          category_name: cleanCategoryName,
           weight: (weight && weight.trim()) ? weight.trim() : "1 Unit",
           price: Number(price),
           original_price: original_price ? Number(original_price) : null,
