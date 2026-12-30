@@ -11,8 +11,6 @@ import {
   Loader2, 
   AlertCircle,
   SlidersHorizontal,
-  ChevronLeft,
-  ChevronRight,
   Image as ImageIcon
 } from "lucide-react";
 import { ProductModal, ProductItem } from "./ProductModal";
@@ -119,14 +117,6 @@ export const ProductManagement: React.FC = () => {
     }
   };
 
-  const ITEMS_PER_PAGE = 8;
-  const [currentPage, setCurrentPage] = useState(1);
-
-  // Reset to page 1 whenever search or category filter changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, selectedCategory]);
-
   const filteredProducts = products.filter((p) => {
     const matchesSearch =
       p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -145,18 +135,6 @@ export const ProductManagement: React.FC = () => {
 
     return matchesSearch && matchesCategory;
   });
-
-  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
-  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const endIndex = Math.min(startIndex + ITEMS_PER_PAGE, filteredProducts.length);
-  const paginatedProducts = filteredProducts.slice(startIndex, endIndex);
-
-  const handlePageChange = (page: number) => {
-    if (page >= 1 && page <= totalPages) {
-      setCurrentPage(page);
-      window.scrollTo({ top: 160, behavior: "smooth" });
-    }
-  };
 
   return (
     <div className="space-y-6 text-left">
@@ -201,14 +179,14 @@ export const ProductManagement: React.FC = () => {
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5 pointer-events-none" />
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
           {/* Category Dropdown */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <SlidersHorizontal className="w-4 h-4 text-gray-400 hidden sm:block" />
+          <div className="flex items-center gap-2 flex-1 sm:flex-initial min-w-0">
+            <SlidersHorizontal className="w-4 h-4 text-gray-400 hidden sm:block shrink-0" />
             <select
               value={selectedCategory}
               onChange={(e) => setSelectedCategory(e.target.value)}
-              className="bg-gray-50 text-xs sm:text-sm rounded-xl px-3 py-2 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#fdd602] cursor-pointer w-full sm:w-auto"
+              className="bg-gray-50 text-xs sm:text-sm rounded-xl px-3 py-2 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#fdd602] cursor-pointer w-full sm:w-auto min-w-0"
             >
               <option value="all">All Categories</option>
               {categories.map((c) => (
@@ -220,7 +198,9 @@ export const ProductManagement: React.FC = () => {
           </div>
 
           <span className="text-xs font-semibold text-gray-500 bg-gray-100 px-3 py-1.5 rounded-xl shrink-0">
-            Total: {products.length}
+            {filteredProducts.length === products.length
+              ? `Total: ${products.length}`
+              : `Showing ${filteredProducts.length} of ${products.length}`}
           </span>
         </div>
 
@@ -261,163 +241,110 @@ export const ProductManagement: React.FC = () => {
           </button>
         </div>
       ) : (
-        /* Products Grid & Dynamic Pagination */
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-            {paginatedProducts.map((product) => (
-              <div
-                key={product.id}
-                className="bg-white rounded-2xl sm:rounded-3xl p-4 border border-gray-200/90 shadow-xs hover:shadow-sm transition-all flex flex-col justify-between space-y-3"
-              >
-                <div>
-                  {/* Product Image */}
-                  <div className="relative w-full aspect-square rounded-2xl bg-gray-50 border border-gray-100 overflow-hidden mb-3">
-                    {product.image ? (
-                      <Image
-                        src={product.image}
-                        alt={product.name}
-                        fill
-                        unoptimized
-                        className="object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-gray-300">
-                        <ImageIcon className="w-8 h-8" />
-                      </div>
-                    )}
-
-                    {/* Category Pill Tag */}
-                    <span className="absolute top-2.5 left-2.5 bg-black/70 backdrop-blur-xs text-white text-[10px] font-medium px-2 py-0.5 rounded-md">
-                      {product.category_name || "Uncategorized"}
-                    </span>
-                  </div>
-
-                  {/* Details */}
-                  <div className="space-y-1">
-                    <h3 className="text-sm sm:text-base font-bold text-gray-900 line-clamp-1">
-                      {product.name}
-                    </h3>
-                    <p className="text-xs text-gray-500 font-normal">
-                      {product.weight}
-                    </p>
-
-                    <div className="pt-1 flex items-baseline gap-1.5">
-                      <span className="text-base sm:text-lg font-bold text-gray-950">
-                        ₹{product.price}
-                      </span>
-                      {product.original_price && (
-                        <span className="text-xs text-gray-400 line-through">
-                          ₹{product.original_price}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Specifications Pill Summary */}
-                  {Array.isArray(product.specifications) && product.specifications.length > 0 && (
-                    <div className="pt-2 flex flex-wrap gap-1">
-                      {product.specifications.slice(0, 2).map((s, idx) => (
-                        <span
-                          key={idx}
-                          className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded"
-                        >
-                          {s.label}: {s.value}
-                        </span>
-                      ))}
-                      {product.specifications.length > 2 && (
-                        <span className="text-[10px] text-gray-400">
-                          +{product.specifications.length - 2} more
-                        </span>
-                      )}
+        /* Responsive Products Grid (All Products) */
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5 lg:gap-6">
+          {filteredProducts.map((product) => (
+            <div
+              key={product.id}
+              className="bg-white rounded-2xl sm:rounded-3xl p-3 sm:p-4 border border-gray-200/90 shadow-xs hover:shadow-sm transition-all flex flex-col justify-between space-y-2.5 sm:space-y-3 min-w-0"
+            >
+              <div>
+                {/* Product Image */}
+                <div className="relative w-full aspect-square rounded-xl sm:rounded-2xl bg-gray-50 border border-gray-100 overflow-hidden mb-2.5 sm:mb-3">
+                  {product.image ? (
+                    <Image
+                      src={product.image}
+                      alt={product.name}
+                      fill
+                      unoptimized
+                      className="object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-gray-300">
+                      <ImageIcon className="w-8 h-8" />
                     </div>
                   )}
+
+                  {/* Category Pill Tag */}
+                  <span className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 max-w-[calc(100%-1rem)] truncate bg-black/70 backdrop-blur-xs text-white text-[10px] font-medium px-2 py-0.5 rounded-md">
+                    {product.category_name || "Uncategorized"}
+                  </span>
                 </div>
 
-                {/* Action Buttons */}
-                <div className="pt-3 border-t border-gray-100 flex items-center justify-between">
-                  <span className="text-[11px] text-gray-400 font-normal">
-                    ID: {product.id ? product.id.substring(0, 8) : "local"}...
-                  </span>
+                {/* Details */}
+                <div className="space-y-1">
+                  <h3 className="text-xs sm:text-base font-bold text-gray-900 line-clamp-1">
+                    {product.name}
+                  </h3>
+                  <p className="text-[11px] sm:text-xs text-gray-500 font-normal truncate">
+                    {product.weight}
+                  </p>
 
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(product)}
-                      className="p-1.5 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors"
-                      title="Edit product"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteProduct(product.id)}
-                      disabled={deletingId === product.id}
-                      className="p-1.5 rounded-lg text-gray-400 hover:text-brand-red hover:bg-red-50 transition-colors disabled:opacity-50"
-                      title="Delete product"
-                    >
-                      {deletingId === product.id ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-brand-red" />
-                      ) : (
-                        <Trash2 className="w-4 h-4" />
-                      )}
-                    </button>
+                  <div className="pt-1 flex flex-wrap items-baseline gap-1.5">
+                    <span className="text-sm sm:text-lg font-bold text-gray-950">
+                      ₹{product.price}
+                    </span>
+                    {product.original_price && (
+                      <span className="text-[11px] sm:text-xs text-gray-400 line-through">
+                        ₹{product.original_price}
+                      </span>
+                    )}
                   </div>
                 </div>
 
+                {/* Specifications Pill Summary */}
+                {Array.isArray(product.specifications) && product.specifications.length > 0 && (
+                  <div className="pt-2 flex flex-wrap gap-1">
+                    {product.specifications.slice(0, 2).map((s, idx) => (
+                      <span
+                        key={idx}
+                        className="text-[10px] bg-gray-100 text-gray-600 px-2 py-0.5 rounded max-w-full truncate"
+                      >
+                        {s.label}: {s.value}
+                      </span>
+                    ))}
+                    {product.specifications.length > 2 && (
+                      <span className="text-[10px] text-gray-400">
+                        +{product.specifications.length - 2} more
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
 
-          {/* Dynamic Pagination Bar */}
-          {totalPages > 1 && (
-            <div className="bg-white p-4 sm:p-5 rounded-2xl sm:rounded-3xl border border-gray-200/90 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div className="text-xs sm:text-sm text-gray-500 font-normal text-center sm:text-left">
-                Showing <strong className="text-gray-900 font-semibold">{filteredProducts.length === 0 ? 0 : startIndex + 1}</strong> to{" "}
-                <strong className="text-gray-900 font-semibold">{endIndex}</strong> of{" "}
-                <strong className="text-gray-900 font-semibold">{filteredProducts.length}</strong> products
-              </div>
+              {/* Action Buttons */}
+              <div className="pt-2.5 sm:pt-3 border-t border-gray-100 flex items-center justify-between gap-1">
+                <span className="text-[10px] sm:text-[11px] text-gray-400 font-normal truncate min-w-0">
+                  ID: {product.id ? product.id.substring(0, 8) : "local"}...
+                </span>
 
-              <div className="flex items-center gap-1 sm:gap-1.5">
-                {/* Previous Button */}
-                <button
-                  type="button"
-                  onClick={() => handlePageChange(currentPage - 1)}
-                  disabled={currentPage === 1}
-                  className="p-2 sm:px-3 sm:py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  <span className="hidden sm:inline">Prev</span>
-                </button>
-
-                {/* Page Number Buttons */}
-                {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                   <button
-                    key={page}
                     type="button"
-                    onClick={() => handlePageChange(page)}
-                    className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                      currentPage === page
-                        ? "bg-brand-red text-white shadow-xs"
-                        : "border border-gray-200 text-gray-700 hover:bg-gray-100"
-                    }`}
+                    onClick={() => handleOpenEdit(product)}
+                    className="p-1.5 rounded-lg text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors cursor-pointer"
+                    title="Edit product"
                   >
-                    {page}
+                    <Edit3 className="w-4 h-4" />
                   </button>
-                ))}
-
-                {/* Next Button */}
-                <button
-                  type="button"
-                  onClick={() => handlePageChange(currentPage + 1)}
-                  disabled={currentPage === totalPages}
-                  className="p-2 sm:px-3 sm:py-2 rounded-xl border border-gray-200 text-gray-700 hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-all text-xs font-semibold flex items-center gap-1 cursor-pointer"
-                >
-                  <span className="hidden sm:inline">Next</span>
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteProduct(product.id)}
+                    disabled={deletingId === product.id}
+                    className="p-1.5 rounded-lg text-gray-400 hover:text-brand-red hover:bg-red-50 transition-colors disabled:opacity-50 cursor-pointer"
+                    title="Delete product"
+                  >
+                    {deletingId === product.id ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-brand-red" />
+                    ) : (
+                      <Trash2 className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
+
             </div>
-          )}
+          ))}
         </div>
       )}
 
